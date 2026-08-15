@@ -1,0 +1,16 @@
+{
+  "dataset": "Dataset A (n=10)",
+  "metrics": {
+    "maeOrigVsFR": 0.1042,
+    "maeUnlearnedVsFR": 0.1620,
+    "rmseOrigVsFR": 0.1152,
+    "rmseUnlearnedVsFR": 0.2081,
+    "labelConsistencyOrigVsFR": 100.00,
+    "labelConsistencyUnlearnedVsFR": 100.00
+  },
+  "interpretation": {
+    "labelConsistency": "Tidak ada satu pun pasien yang keputusan klasifikasinya berubah setelah data forget dihapus — pengaruh data hilang dari output model, bukan cuma dari database.",
+    "mae": "Mean Absolute Error probabilitas prediksi antara model SISA dan Full Retrain — mengukur seberapa dekat distribusi probabilitas.",
+    "rmse": "Root Mean Square Error — lebih sensitif terhadap outlier dibanding MAE."
+  }
+}
