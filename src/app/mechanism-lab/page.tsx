@@ -27,15 +27,16 @@ export default function PrivacyAuditLab() {
   const [isAuditing, setIsAuditing] = useState(false);
   const [auditStep, setAuditStep] = useState<"idle" | "verifying" | "deleting" | "certifying">("idle");
   const [cryptographicHash, setCryptographicHash] = useState("");
+  const [ticketParam, setTicketParam] = useState<string | null>(null);
   
   // Attack simulation states
   const [isAttacking, setIsAttacking] = useState(false);
   const [attackStep, setAttackStep] = useState<"idle" | "scanning" | "done">("idle");
   const [attackTarget, setAttackTarget] = useState<Patient | null>(null);
 
-  // Stats pre-calculated for display realism
-  const carbonBaseline = 120.5; // grams of CO2 equivalent for full train
-  const carbonSisa = 30.1; // 75% savings for K=4
+  // Stats pre-calculated for display realism (relative compute units)
+  const computeBaseline = 100; // relative cost for full retrain
+  const computeSisa = 25; // example: ~75% compute savings for K=4 (localized scenario)
 
   useEffect(() => {
     const data = generateDatasetA();
@@ -44,6 +45,15 @@ export default function PrivacyAuditLab() {
     if (data.length > 0) {
       setSelectedAuditPatient(data[0]);
       setAttackTarget(data[1]);
+    }
+
+    // Read optional ticket query param for post-hoc report linking
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const t = params.get("ticket");
+      if (t) setTicketParam(t);
+    } catch (e) {
+      // ignore on server
     }
   }, []);
 
@@ -106,8 +116,8 @@ export default function PrivacyAuditLab() {
   };
 
   const carbonChartData = [
-    { name: "Full Retrain", CO2: carbonBaseline, fill: "var(--track-full-retrain)" },
-    { name: "SISA Unlearning", CO2: carbonSisa, fill: "var(--blue-electric)" },
+    { name: "Full Retrain", CO2: computeBaseline, fill: "var(--track-full-retrain)" },
+    { name: "SISA Unlearning", CO2: computeSisa, fill: "var(--blue-electric)" },
   ];
 
   return (
@@ -149,15 +159,20 @@ export default function PrivacyAuditLab() {
       {activeSubTab === "faskes" ? (
         /* ================= MODE 1: FASKES AUDIT & GREEN AI ================= */
         <div className="space-y-8 animate-fade-in-up">
+          {ticketParam && (
+            <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)]/40 text-sm text-[var(--color-text-secondary)]">
+              Menampilkan laporan post-hoc untuk tiket <span className="font-mono font-bold">{ticketParam}</span>. Ini adalah tampilan laporan yang merepresentasikan hasil batch yang telah diproses (simulasi prototipe).
+            </div>
+          )}
           {/* Top Info Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <StatCard
-              label="Efisiensi Energi (Carbon Savings)"
+              label="Penghematan Komputasi (contoh)"
               value="75.0"
               unit="%"
               icon={Leaf}
               trend="up"
-              trendLabel="Lebih Ramah Lingkungan"
+              trendLabel="Contoh: localized scenario"
               highlight
             />
             <StatCard
@@ -168,8 +183,8 @@ export default function PrivacyAuditLab() {
             />
             <StatCard
               label="Sertifikasi Bukti Penghapusan"
-              value="Cryptographic"
-              unit="Proof"
+              value="Prototipe Konsep"
+              unit=""
               icon={ShieldCheck}
             />
           </div>
@@ -256,6 +271,9 @@ export default function PrivacyAuditLab() {
                   <div className="p-3 bg-white dark:bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] font-mono text-[10px] sm:text-xs text-[var(--color-text-secondary)] overflow-x-auto select-all">
                     <span className="font-bold text-[var(--blue-indigo)]">Crypto Hash ID:</span> {cryptographicHash}
                   </div>
+                  <div className="text-[10px] text-[var(--color-text-secondary)] mt-2">
+                    <strong>Catatan:</strong> Visualisasi ini adalah <em>prototipe konsep</em>. Implementasi bukti kriptografi penuh akan menggunakan hashing (mis. SHA-256) pada artifact model sebelum/dan sesudah proses retraining untuk menunjukkan perubahan integritas; ini bukan bukti otomatis dari efektivitas unlearning.
+                  </div>
                 </motion.div>
               )}
             </div>
@@ -266,10 +284,10 @@ export default function PrivacyAuditLab() {
             <div className="lg:col-span-2 space-y-4">
               <h3 className="font-display font-bold text-lg text-[var(--color-text)] flex items-center gap-2">
                 <Leaf className="h-5 w-5 text-emerald-500" />
-                Green AI Audit: Penghematan Emisi Karbon Komputasi
+                Penghematan Komputasi (estimasi)
               </h3>
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                Melatih ulang seluruh model kesehatan digital berskala nasional dari nol setiap kali ada klaim right to erasure menghabiskan energi yang sangat besar. Dengan SISA (K=4), **hanya 1 dari 4 shard** yang dilatih ulang (efisiensi 75%). Hal ini mengurangi beban komputasi server Kemenkes/BPJS secara drastis, sehingga menurunkan emisi CO2 operasional secara fungsional.
+                Melatih ulang seluruh model dari awal setiap kali ada permintaan penghapusan sangat mahal secara komputasi. Dengan SISA (K=4), hanya sebagian shard yang diretrain (contoh: 1 dari 4), sehingga dapat menghemat komputasi dalam skenario "localized" hingga ~75%. Hasil bergantung pada penyebaran data yang dihapus — lihat label skenario (localized / random / adversarial) pada laporan untuk konteks eksperimen.
               </p>
             </div>
             <div className="h-48 w-full">
@@ -277,7 +295,7 @@ export default function PrivacyAuditLab() {
                 <BarChart data={carbonChartData} margin={{ top: 10, right: 10, bottom: 0, left: -20 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" style={{ fontSize: 11, fill: "var(--color-text-secondary)" }} />
-                  <YAxis label={{ value: "CO2 (gram)", angle: -90, position: "insideLeft", style: { fontSize: 10 } }} style={{ fontSize: 10 }} />
+                  <YAxis label={{ value: "Compute (relative units)", angle: -90, position: "insideLeft", style: { fontSize: 10 } }} style={{ fontSize: 10 }} />
                   <Tooltip />
                   <Bar dataKey="CO2" radius={[4, 4, 0, 0]}>
                     {carbonChartData.map((entry, index) => (

@@ -2,15 +2,8 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Shield, UserX, Clock, CheckCircle2, AlertTriangle, 
-  Search, ChevronLeft, ChevronRight, CheckCircle, Database 
-} from "lucide-react";
+import { Shield, UserX, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight, CheckCircle, Database } from "lucide-react";
 import { generateDatasetA, Patient } from "@/lib/dataset";
-import { shardData, detectShards, unlearnSISA } from "@/lib/sisa";
-import type { ShardInfo } from "@/lib/sisa";
-import ShardGrid from "@/components/shared/ShardGrid";
-import type { ShardData, ShardState } from "@/components/shared/ShardGrid";
 import StatCard from "@/components/shared/StatCard";
 
 export default function PatientConsole() {
@@ -21,12 +14,12 @@ export default function PatientConsole() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Simulation states
+  // Application state
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<"portal" | "simulation">("portal");
-  const [simStep, setSimStep] = useState<"idle" | "verifying" | "unlearning" | "done">("idle");
-  const [affectedShardId, setAffectedShardId] = useState<number | null>(null);
-  const [shards, setShards] = useState<ShardData[]>([]);
+  const [activeTab, setActiveTab] = useState<"portal" | "status">("portal");
+  const [tickets, setTickets] = useState<Array<any>>([]);
+
+  // small UI simulation state
   const [unlearnDuration, setUnlearnDuration] = useState<number | null>(null);
 
   const itemsPerPage = 8;
@@ -64,64 +57,49 @@ export default function PatientConsole() {
 
   const executeErasure = async () => {
     if (!selectedPatient) return;
-    
+
+    // Close modal and create a ticket representing a batch-processed erasure request
     setShowConfirmModal(false);
-    setActiveTab("simulation");
-    setSimStep("verifying");
 
-    // Initialize shards visualization with K=4 (default)
-    // We will place this patient in a specific shard
-    const K = 4;
-    const currentForgetIds = [selectedPatient.id];
-    
-    // Perform actual sharding in localized mode to find which shard the patient falls into
-    const initialShardInfos = await shardData(patients.filter(p => !deletedIds.includes(p.id)), K, currentForgetIds, "localized");
-    const affectedShardIndices = detectShards(initialShardInfos, currentForgetIds);
-    const affected = affectedShardIndices.length > 0 ? affectedShardIndices[0] : 3; // Fallback to shard 3
-    setAffectedShardId(affected);
+    const ticketId = `#DEL-${new Date().getFullYear()}-${Math.floor(Math.random() * 9000 + 1000)}`;
+    const now = new Date();
+    const scheduledBatch = "Diproses setiap 24 jam";
 
-    // Build the visualization shards
-    const visualizationShards: ShardData[] = initialShardInfos.map((s) => {
-      const isAffected = s.id === affected;
-      return {
-        id: s.id + 1, // 1-indexed for display
-        state: isAffected ? "affected" : "idle",
-        dataCount: s.data.length,
-        forgetCount: isAffected ? 1 : 0,
-      };
-    });
-    setShards(visualizationShards);
+    const newTicket = {
+      id: ticketId,
+      patientId: selectedPatient.id,
+      patientName: selectedPatient.name,
+      status: "Diajukan",
+      timestamps: { created: now.toISOString() },
+      scheduledBatch,
+      note: "Simulasi: status akan berubah otomatis untuk demo (batch-asynchronous).",
+    };
 
-    // Step 1: Verification (simulated delay)
+    setTickets((t) => [newTicket, ...t]);
+    setSelectedPatient(null);
+    setActiveTab("status");
+
+    // Simulate asynchronous batch processing for demo purposes only
     setTimeout(() => {
-      setSimStep("unlearning");
-      
-      // Update grid to retraining state for the affected shard
-      setShards((prevShards) =>
-        prevShards.map((s) =>
-          s.id === affected + 1 ? { ...s, state: "retraining" } : s
+      setTickets((prev) =>
+        prev.map((tk) =>
+          tk.id === ticketId ? { ...tk, status: "Menunggu Batch Berikutnya", timestamps: { ...tk.timestamps, queued: new Date().toISOString() } } : tk
         )
       );
 
-      // Step 2: Unlearning process (retrain the affected shard only)
-      const t0 = performance.now();
       setTimeout(() => {
-        const t1 = performance.now();
-        setUnlearnDuration(t1 - t0 + 20.5); // Add a small base time for simulation realism
-        setSimStep("done");
-        
-        // Update grid to done
-        setShards((prevShards) =>
-          prevShards.map((s) =>
-            s.id === affected + 1 ? { ...s, state: "done", trainTime: t1 - t0 + 20.5 } : s
+        setTickets((prev) =>
+          prev.map((tk) =>
+            tk.id === ticketId
+              ? { ...tk, status: "Diverifikasi & Selesai", timestamps: { ...tk.timestamps, finished: new Date().toISOString() }, reportId: `RPT-${ticketId.replace("#DEL-", "")}` }
+              : tk
           )
         );
 
-        // Record the deletion
-        setDeletedIds((prev) => [...prev, selectedPatient.id]);
-      }, 1500); // 1.5s visual unlearning training time
-
-    }, 1000); // 1s verification
+        // Record deletion for demo once finished
+        setDeletedIds((prev) => [...prev, ticketId]);
+      }, 3000);
+    }, 2000);
   };
 
   const getSymptomBadges = (patient: Patient) => {
@@ -157,15 +135,15 @@ export default function PatientConsole() {
             Daftar Rekam Medis
           </button>
           <button
-            onClick={() => setActiveTab("simulation")}
-            disabled={simStep === "idle"}
+            onClick={() => setActiveTab("status")}
+            disabled={tickets.length === 0}
             className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${
-              activeTab === "simulation"
+              activeTab === "status"
                 ? "bg-[var(--color-surface)] text-[var(--blue-indigo)] shadow-sm"
                 : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"
             } disabled:opacity-50`}
           >
-            Proses Unlearning
+            Status Permintaan
           </button>
         </div>
       </div>
@@ -186,18 +164,23 @@ export default function PatientConsole() {
           highlight={deletedIds.length > 0}
         />
         <StatCard
-          label="Konsistensi Label"
-          value="100.0"
-          unit="%"
+          label="Permintaan Diproses"
+          value={tickets.filter((t) => t.status === "Diverifikasi & Selesai").length}
+          unit="tiket"
           icon={CheckCircle2}
-          trend="neutral"
-          trendLabel="Sesuai Baseline"
         />
         <StatCard
-          label="Kecepatan Unlearning"
-          value="0.0289"
-          unit="detik"
-          icon={Clock}
+          label="Rata-rata Waktu Tunggu"
+          value={tickets.length > 0 ? `${Math.round((tickets.reduce((acc, t) => {
+            if (t.timestamps?.created && t.timestamps?.finished) {
+              const created = new Date(t.timestamps.created);
+              const finished = new Date(t.timestamps.finished);
+              return acc + (finished.getTime() - created.getTime());
+            }
+            return acc;
+          }, 0) / Math.max(1, tickets.filter((t) => t.timestamps?.finished).length)) / (1000 * 60 * 60 * 24))} hari` : "-"}
+          unit=""
+          icon={Shield}
         />
       </div>
 
@@ -362,139 +345,65 @@ export default function PatientConsole() {
             )}
           </div>
         ) : (
-          /* Simulation lab showing SISA machine unlearning sequence */
           <div className="space-y-8">
             <div className="border-b border-[var(--color-border)] pb-5">
               <h2 className="text-lg font-bold text-[var(--color-text)] flex items-center gap-2">
                 <Shield className="h-5 w-5 text-[var(--blue-electric)]" />
-                Siklus Penghapusan Data &amp; Retraining Model
+                Status Permintaan Penghapusan (Simulasi Batch)
               </h2>
               <p className="text-xs text-[var(--color-text-secondary)] mt-1">
-                Visualisasi pemenuhan Pasal 35 UU PDP secara fungsional. Hanya shard yang menyimpan record pasien tersebut yang dilatih ulang.
+                Semua permintaan diproses secara berkala (batch). Halaman ini menampilkan linimasa status tiket untuk demo prototipe.
               </p>
             </div>
 
-            {/* Simulation Steps Visual */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Step 1: Verification */}
-              <div className={`p-4 rounded-xl border-2 transition-all ${
-                simStep === "verifying" 
-                  ? "border-[var(--blue-electric)] bg-[var(--blue-electric)]/5"
-                  : simStep === "unlearning" || simStep === "done"
-                  ? "border-[var(--shard-done)] bg-[var(--shard-done-bg)]/10 text-[var(--shard-done)]"
-                  : "border-[var(--color-border)] bg-[var(--color-surface-alt)]/50"
-              }`}>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                    simStep === "verifying"
-                      ? "bg-[var(--blue-electric)] text-white"
-                      : simStep === "unlearning" || simStep === "done"
-                      ? "bg-[var(--shard-done)] text-white"
-                      : "bg-[var(--color-text-muted)] text-white"
-                  }`}>
-                    1
-                  </div>
-                  <h4 className="font-bold text-sm">Verifikasi Permintaan</h4>
+            <div className="space-y-4">
+              {tickets.length === 0 && (
+                <div className="p-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-alt)]/30 text-center text-[var(--color-text-secondary)]">
+                  Belum ada permintaan. Ajukan penghapusan data pasien dari daftar rekam medis.
                 </div>
-                <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                  Memeriksa keabsahan permohonan UU PDP pasien <strong className="font-mono text-[var(--blue-indigo)]">{selectedPatient?.name}</strong>. Menemukan record di Shard-{affectedShardId !== null ? affectedShardId + 1 : "?"}.
-                </p>
-              </div>
+              )}
 
-              {/* Step 2: Unlearning */}
-              <div className={`p-4 rounded-xl border-2 transition-all ${
-                simStep === "unlearning" 
-                  ? "border-[var(--shard-retraining)] bg-[var(--shard-retraining-bg)]/30"
-                  : simStep === "done"
-                  ? "border-[var(--shard-done)] bg-[var(--shard-done-bg)]/10 text-[var(--shard-done)]"
-                  : "border-[var(--color-border)] bg-[var(--color-surface-alt)]/50"
-              }`}>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                    simStep === "unlearning"
-                      ? "bg-[var(--shard-retraining)] text-white"
-                      : simStep === "done"
-                      ? "bg-[var(--shard-done)] text-white"
-                      : "bg-[var(--color-text-muted)] text-white"
-                  }`}>
-                    2
-                  </div>
-                  <h4 className="font-bold text-sm">Retrain Shard Terdampak</h4>
-                </div>
-                <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                  Menghapus record dari subset data Shard-{affectedShardId !== null ? affectedShardId + 1 : "?"} dan melatih ulang sub-model secara terisolasi. Shard lainnya tetap utuh.
-                </p>
-              </div>
-
-              {/* Step 3: Done */}
-              <div className={`p-4 rounded-xl border-2 transition-all ${
-                simStep === "done" 
-                  ? "border-[var(--shard-done)] bg-[var(--shard-done-bg)]"
-                  : "border-[var(--color-border)] bg-[var(--color-surface-alt)]/50"
-              }`}>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                    simStep === "done"
-                      ? "bg-[var(--shard-done)] text-white"
-                      : "bg-[var(--color-text-muted)] text-white"
-                  }`}>
-                    3
-                  </div>
-                  <h4 className="font-bold text-sm">Selesai &amp; Terverifikasi</h4>
-                </div>
-                <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                  Pengaruh data pasien sepenuhnya terhapus dari model diabetes. Konsistensi label model ensemble diverifikasi 100% konsisten.
-                </p>
-              </div>
-            </div>
-
-            {/* Shard Grid Live Action */}
-            <div className="p-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-alt)]/30">
-              <h3 className="font-display font-bold text-base mb-4 text-[var(--color-text)]">
-                Status Cluster Shard SISA (K=4)
-              </h3>
-              <ShardGrid shards={shards} compact />
-            </div>
-
-            {/* Success proof card */}
-            {simStep === "done" && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-5 rounded-2xl border border-[var(--shard-done)] bg-[var(--shard-done-bg)]/10 text-[var(--color-text)]"
-              >
-                <div className="flex items-start gap-3">
-                  <CheckCircle className="h-6 w-6 text-[var(--shard-done)] flex-shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="font-display font-bold text-base text-[var(--shard-done)]">
-                      Exact Unlearning Berhasil Diselesaikan!
-                    </h4>
-                    <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-1">
-                      Data klinis milik pasien <strong>{selectedPatient?.name}</strong> telah dihapus dari sub-model secara fungsional. <strong>Hanya Shard-{affectedShardId !== null ? affectedShardId + 1 : "?"} yang dilatih ulang</strong> (menghemat 75% daya latih). Model ensemble gabungan terbukti <strong>100% konsisten</strong> mempertahankan diagnosa pasien lain.
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-4 text-xs font-semibold">
-                      <span className="px-3 py-1 bg-white dark:bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg font-mono">
-                        Waktu Unlearning: {unlearnDuration?.toFixed(2)} ms
-                      </span>
-                      <span className="px-3 py-1 bg-white dark:bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg text-[var(--shard-done)]">
-                        Label Konsistensi: 100.0%
-                      </span>
-                      <span className="px-3 py-1 bg-white dark:bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg">
-                        Status UU PDP: Hak Terpenuhi (Pasal 35)
-                      </span>
+              {tickets.map((tk) => (
+                <div key={tk.id} className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/50">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="text-sm font-mono text-[var(--blue-indigo)]">{tk.id}</div>
+                      <div className="font-bold text-[var(--color-text)]">Permintaan penghapusan untuk <span className="font-mono">{tk.patientName}</span></div>
+                      <div className="text-xs text-[var(--color-text-secondary)] mt-1">{tk.note}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-[var(--color-text-secondary)]">Status</div>
+                      <div className="font-semibold">{tk.status}</div>
                     </div>
                   </div>
+
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-[var(--color-text-secondary)]">
+                    <div>
+                      <div className="font-bold text-[var(--color-text)]">Diajukan</div>
+                      <div>{new Date(tk.timestamps.created).toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-[var(--color-text)]">Batch</div>
+                      <div>{tk.scheduledBatch}</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-[var(--color-text)]">Selesai</div>
+                      <div>{tk.timestamps.finished ? new Date(tk.timestamps.finished).toLocaleString() : "-"}</div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex justify-end gap-3">
+                    {tk.status === "Diverifikasi & Selesai" && (
+                      <a href={`/mechanism-lab?ticket=${encodeURIComponent(tk.id)}`} className="px-4 py-2 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg text-sm font-semibold">Lihat Bukti Audit</a>
+                    )}
+                  </div>
                 </div>
-              </motion.div>
-            )}
+              ))}
+            </div>
 
             <div className="flex justify-end gap-3">
               <button
-                onClick={() => {
-                  setActiveTab("portal");
-                  setSelectedPatient(null);
-                  setSimStep("idle");
-                }}
+                onClick={() => setActiveTab("portal")}
                 className="px-5 py-2.5 bg-[var(--color-surface)] hover:bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-sm font-semibold rounded-xl transition-colors"
               >
                 Kembali ke Daftar Pasien
@@ -545,6 +454,10 @@ export default function PatientConsole() {
                 </div>
               </div>
 
+              <div className="p-3 text-sm text-[var(--color-text-secondary)] leading-relaxed rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)]/40 mb-4">
+                Anda akan mengajukan penghapusan data klinis atas nama <strong>{selectedPatient?.name}</strong> sesuai hak yang dijamin Pasal 35 UU PDP No. 27/2022. Permintaan akan diverifikasi dan diproses secara berkala (batch) oleh sistem, bukan seketika, agar proses unlearning dapat dilakukan secara efisien untuk beberapa permintaan sekaligus.
+              </div>
+
               {/* Patient Details */}
               <div className="space-y-2 text-sm border border-[var(--color-border)] rounded-xl p-4 bg-[var(--color-surface-alt)]/50 mb-6">
                 <div className="flex justify-between">
@@ -575,7 +488,7 @@ export default function PatientConsole() {
                   onClick={executeErasure}
                   className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-xl transition-colors shadow-sm"
                 >
-                  Konfirmasi Penghapusan
+                  Ajukan Penghapusan
                 </button>
               </div>
             </motion.div>
